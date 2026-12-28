@@ -661,9 +661,16 @@ class MemorizedFunc(Logger):
         )
 
     def _hash_func(self):
-        """Hash a function to key the online cache"""
+        """Identify the function and the store where its code was written."""
         func_code_h = hash(getattr(self.func, "__code__", None))
-        return id(self.func), hash(self.func), func_code_h
+        backend = self.store_backend
+        location = backend.location
+        if isinstance(backend, FileSystemStoreBackend) and not os.path.isabs(location):
+            location = os.path.join(os.getcwd(), location)
+
+        # Keep just one entry per function, even if it is used in many stores.
+        store = type(backend), location, self.func_id
+        return id(self.func), hash(self.func), func_code_h, store
 
     def _write_func_code(self, func_code, first_line):
         """Write the function code and the filename to a file."""

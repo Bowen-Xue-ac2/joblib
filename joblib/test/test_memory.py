@@ -923,6 +923,39 @@ def test_memory_in_memory_function_code_change(tmpdir):
         assert f(1, 2) == 2
 
 
+def test_memory_code_change_across_locations(tmp_path):
+    def func(a, b):
+        pass
+
+    func.__code__ = _sum.__code__
+    previous = Memory(tmp_path / "previous", verbose=0).cache(func)
+    assert previous(1, 2) == 3
+
+    # Writing the new code elsewhere must not validate the previous result.
+    func.__code__ = _product.__code__
+    current = Memory(tmp_path / "current", verbose=0).cache(func)
+    assert current(1, 2) == 2
+    with warns(JobLibCollisionWarning):
+        assert previous(1, 2) == 2
+    assert previous.check_call_in_cache(1, 2)
+
+
+@pytest.mark.thread_unsafe  # chdir affects all threads
+@parametrize("relative", [False, True])
+def test_memory_writes_code_for_each_location(tmp_path, monkeypatch, relative):
+    def func(x):
+        return x + 1
+
+    for name in ("first", "second"):
+        directory = tmp_path / name
+        directory.mkdir()
+        monkeypatch.chdir(directory)
+        location = Path("cache") if relative else directory / "cache"
+        cached = Memory(location, verbose=0).cache(func)
+        assert cached(1) == 2
+        assert (location / cached.func_id / "func_code.py").is_file()
+
+
 def test_clear_memory_with_none_location():
     memory = Memory(location=None)
     memory.clear()
